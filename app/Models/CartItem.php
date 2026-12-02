@@ -20,6 +20,6 @@ class CartItem extends Model
 
     public function getLineTotalAttribute(): float
     {
-        return $this->quantity * ($this->product->discount_price ?? $this->product->price);
+        return $this->quantity * $this->product->effective_price;
     }
 }

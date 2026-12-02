@@ -23,6 +23,13 @@
 
         /* MAIN */
         .admin-main { margin-left:var(--sidebar-w); }
+        .sidebar-backdrop { display:none; }
+        @media (max-width: 991.98px) {
+            .sidebar { transform:translateX(-100%); }
+            .sidebar.open { transform:none; box-shadow:0 0 40px rgba(0,0,0,.3); }
+            .sidebar.open + .sidebar-backdrop { display:block; position:fixed; inset:0; background:rgba(0,0,0,.35); z-index:99; }
+            .admin-main { margin-left:0; }
+        }
         .admin-topbar { background:#fff; padding:.85rem 1.5rem; border-bottom:1px solid #e0ebe0; display:flex; align-items:center; justify-content:space-between; position:sticky; top:0; z-index:50; }
         .admin-content { padding:1.5rem; }
 
@@ -60,11 +67,15 @@
         <a href="{{ route('home') }}" class="sidebar-link" target="_blank"><i class="bi bi-box-arrow-up-right"></i> View Store</a>
     </div>
 </aside>
+<div class="sidebar-backdrop" onclick="document.querySelector('.sidebar').classList.remove('open')"></div>
 
 {{-- MAIN --}}
 <div class="admin-main">
     <div class="admin-topbar">
-        <h6 class="mb-0 fw-semibold">@yield('page-title', 'Dashboard')</h6>
+        <div class="d-flex align-items-center gap-2">
+            <button class="btn btn-sm btn-outline-secondary d-lg-none" type="button" aria-label="Open menu" onclick="document.querySelector('.sidebar').classList.add('open')"><i class="bi bi-list"></i></button>
+            <h6 class="mb-0 fw-semibold">@yield('page-title', 'Dashboard')</h6>
+        </div>
         <div class="d-flex align-items-center gap-3">
             <span class="text-muted small">{{ auth()->user()->name }}</span>
             <form method="POST" action="{{ route('logout') }}" class="mb-0">
@@ -97,5 +108,6 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 </script>
 @yield('scripts')
+@stack('form-scripts')
 </body>
 </html>

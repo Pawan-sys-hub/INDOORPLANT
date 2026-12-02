@@ -92,17 +92,22 @@
         <div class="card border-0 shadow-sm rounded-4">
             <div class="card-body">
                 <h6 class="fw-bold mb-3"><i class="bi bi-arrow-repeat me-1 text-success"></i>Update Order Status</h6>
-                <form method="POST" action="{{ route('admin.orders.status', $order) }}" class="d-flex gap-3 align-items-end">
+                @if($order->isCancelled())
+                <p class="text-muted small mb-0"><i class="bi bi-x-circle text-danger me-1"></i>This order is cancelled; its stock was returned to inventory.</p>
+                @else
+                <form method="POST" action="{{ route('admin.orders.status', $order) }}" class="d-flex gap-3 align-items-end"
+                      onsubmit="return this.order_status.value !== 'cancelled' || confirm('Cancel this order and return its items to stock?')">
                     @csrf
                     <div class="flex-grow-1">
                         <select name="order_status" class="form-select">
-                            @foreach(['pending','processing','shipped','delivered','cancelled'] as $s)
+                            @foreach(\App\Models\Order::STATUSES as $s)
                             <option value="{{ $s }}" {{ $order->order_status === $s ? 'selected' : '' }}>{{ ucfirst($s) }}</option>
                             @endforeach
                         </select>
                     </div>
                     <button class="btn btn-success">Update</button>
                 </form>
+                @endif
             </div>
         </div>
     </div>

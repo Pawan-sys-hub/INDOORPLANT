@@ -15,7 +15,10 @@
                     @if($settings['hero_banner_image'])
                     <div class="mb-3">
                         <img src="{{ asset('storage/' . $settings['hero_banner_image']) }}" class="img-fluid rounded-3" style="max-height:180px;object-fit:cover;width:100%" alt="Hero Banner">
-                        <p class="text-muted small mt-1">Current banner image</p>
+                        <div class="form-check mt-2">
+                            <input class="form-check-input" type="checkbox" name="remove_banner" value="1" id="removeBanner">
+                            <label class="form-check-label small text-danger" for="removeBanner">Remove banner (use default green background)</label>
+                        </div>
                     </div>
                     @else
                     <div class="border-2 border-dashed rounded-3 text-center py-4 mb-3 text-muted" style="border:2px dashed #ccc">
@@ -72,6 +75,37 @@
                                 Set to <strong>0</strong> to disable global discount. This applies storewide to all products.
                             </div>
                         </div>
+                    </div>
+                </div>
+            </div>
+
+            {{-- ANNOUNCEMENT --}}
+            <div class="card border-0 shadow-sm rounded-4 mb-4">
+                <div class="card-body p-4">
+                    <h6 class="fw-bold mb-3"><i class="bi bi-megaphone me-1 text-success"></i>Announcement Bar</h6>
+                    <input type="text" name="announcement" class="form-control" maxlength="200"
+                           value="{{ old('announcement', $settings['announcement']) }}" placeholder="e.g. Dashain sale — free pot with every order above Rs. 1500!">
+                    <div class="form-text">Shown at the very top of every store page. Leave empty to hide.</div>
+                </div>
+            </div>
+
+            {{-- AI ASSISTANT --}}
+            <div class="card border-0 shadow-sm rounded-4 mb-4">
+                <div class="card-body p-4">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <h6 class="fw-bold mb-0"><i class="bi bi-robot me-1 text-success"></i>AI Assistant Knowledge</h6>
+                        @if($aiEnabled)
+                            <span class="badge bg-success"><i class="bi bi-lightning-charge"></i> LLM connected ({{ config('services.ai.model') }})</span>
+                        @else
+                            <span class="badge bg-secondary">Offline mode</span>
+                        @endif
+                    </div>
+                    <textarea name="ai_store_info" class="form-control font-monospace small" rows="8">{{ old('ai_store_info', $settings['ai_store_info']) }}</textarea>
+                    <div class="form-text">
+                        Facts the chatbot uses to answer questions about delivery, payment, returns, etc. Keep it accurate. It will not invent policies.
+                        @unless($aiEnabled)
+                        <br>To enable the free LLM: set <code>AI_API_KEY</code> in <code>.env</code> (free key at console.groq.com or aistudio.google.com), then run <code>php artisan config:clear</code>.
+                        @endunless
                     </div>
                 </div>
             </div>

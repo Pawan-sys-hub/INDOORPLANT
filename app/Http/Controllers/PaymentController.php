@@ -2,13 +2,11 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Cart;
-use App\Models\CartItem;
 use App\Models\Order;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 
 class PaymentController extends Controller
 {
@@ -23,6 +21,13 @@ class PaymentController extends Controller
         if ($order->user_id !== auth()->id()) {
             abort(403);
         }
+
+        if (!$order->canRetryPayment()) {
+            return redirect()->route('profile.order-detail', $order)->with('error', 'This order cannot be paid online.');
+        }
+
+        // eSewa rejects a reused transaction_uuid, so every attempt gets a fresh one.
+        $order->update(['esewa_transaction_uuid' => (string) Str::uuid(), 'payment_status' => 'unpaid']);
 
         $total     = number_format($order->total_amount, 2, '.', '');
         $uuid      = $order->esewa_transaction_uuid;
@@ -85,6 +90,12 @@ class PaymentController extends Controller
                 return redirect()->route('orders.confirm', $order->id);
             }
 
+            if ((float) str_replace(',', '', $decoded['total_amount'] ?? 0) !== (float) $order->total_amount) {
+                Log::warning('eSewa amount mismatch', ['order' => $order->id, 'decoded' => $decoded]);
+                $order->update(['payment_status' => 'failed']);
+                return redirect()->route('profile.order-detail', $order)->with('error', 'Payment amount mismatch. Please contact support.');
+            }
+
             // Optional status check API
             $statusUrl = config('services.esewa.status_endpoint');
             $code      = config('services.esewa.merchant_code');
@@ -99,7 +110,7 @@ class PaymentController extends Controller
                 $statusData = $statusRes->json();
                 if (($statusData['status'] ?? '') !== 'COMPLETE') {
                     $order->update(['payment_status' => 'failed']);
-                    return redirect()->route('home')->with('error', 'Payment not completed per eSewa status check.');
+                    return redirect()->route('profile.order-detail', $order)->with('error', 'Payment not completed per eSewa status check. You can retry below.');
                 }
                 $esewaRefId = $statusData['ref_id'] ?? $decoded['transaction_code'] ?? null;
             } catch (\Exception $e) {
@@ -107,24 +118,12 @@ class PaymentController extends Controller
                 $esewaRefId = $decoded['transaction_code'] ?? null;
             }
 
-            DB::transaction(function () use ($order, $esewaRefId) {
-                $order->update([
-                    'payment_status' => 'paid',
-                    'order_status'   => 'processing',
-                    'esewa_ref_id'   => $esewaRefId,
-                ]);
-
-                foreach ($order->items as $item) {
-                    if ($item->product) {
-                        $item->product->decrement('stock_quantity', $item->quantity);
-                    }
-                }
-
-                $cart = Cart::where('user_id', $order->user_id)->first();
-                if ($cart) {
-                    CartItem::where('cart_id', $cart->id)->delete();
-                }
-            });
+            // Stock was already reserved at checkout; just mark the order paid.
+            $order->update([
+                'payment_status' => 'paid',
+                'order_status'   => $order->order_status === 'pending' ? 'processing' : $order->order_status,
+                'esewa_ref_id'   => $esewaRefId,
+            ]);
 
             return redirect()->route('orders.confirm', $order->id)
                              ->with('success', 'Payment successful! Your order is confirmed.');
@@ -137,6 +136,7 @@ class PaymentController extends Controller
 
     public function failure(Request $request)
     {
+        $uuid = null;
         try {
             $encoded = $request->get('data') ?? $request->get('response');
             if ($encoded) {
@@ -144,11 +144,18 @@ class PaymentController extends Controller
                 $uuid    = $decoded['transaction_uuid'] ?? null;
                 if ($uuid) {
                     Order::where('esewa_transaction_uuid', $uuid)
+                         ->where('user_id', auth()->id())
+                         ->where('payment_status', '!=', 'paid')
                          ->update(['payment_status' => 'failed']);
                 }
             }
         } catch (\Exception $e) {
             Log::warning('eSewa failure handler error', ['error' => $e->getMessage()]);
+        }
+
+        if ($uuid && $order = Order::where('esewa_transaction_uuid', $uuid)->where('user_id', auth()->id())->first()) {
+            return redirect()->route('profile.order-detail', $order)
+                             ->with('error', 'Payment was not completed. You can retry or switch to cash on delivery below.');
         }
 
         return redirect()->route('profile.orders')

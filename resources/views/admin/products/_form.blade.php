@@ -27,8 +27,14 @@
         <input type="number" name="stock_quantity" class="form-control" value="{{ old('stock_quantity', $product->stock_quantity ?? 0) }}" required min="0">
     </div>
     <div class="col-12">
-        <label class="form-label fw-semibold">Description</label>
-        <textarea name="description" class="form-control" rows="4">{{ old('description', $product->description ?? '') }}</textarea>
+        <div class="d-flex justify-content-between align-items-center mb-2">
+            <label class="form-label fw-semibold mb-0" for="descriptionField">Description</label>
+            <button type="button" class="btn btn-sm btn-outline-success rounded-pill" id="aiDescribeBtn">
+                <i class="bi bi-stars me-1"></i>Write with AI
+            </button>
+        </div>
+        <textarea name="description" id="descriptionField" class="form-control" rows="4">{{ old('description', $product->description ?? '') }}</textarea>
+        <div class="form-text" id="aiDescribeHint">Fill in the name and care fields, then let AI draft the description. You can edit it afterwards.</div>
     </div>
     <div class="col-md-4">
         <label class="form-label fw-semibold">Light Requirements</label>
@@ -70,3 +76,35 @@
         @error('image')<div class="invalid-feedback">{{ $message }}</div>@enderror
     </div>
 </div>
+
+@push('form-scripts')
+<script>
+document.getElementById('aiDescribeBtn')?.addEventListener('click', async (e) => {
+    const btn = e.currentTarget, form = btn.closest('form'), hint = document.getElementById('aiDescribeHint');
+    const name = form.querySelector('[name=name]').value.trim();
+    if (!name) { hint.textContent = 'Please enter the product name first.'; hint.classList.add('text-danger'); return; }
+    const cat = form.querySelector('[name=category_id]');
+    btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Writing…';
+    try {
+        const res = await fetch(@json(route('admin.ai.description')), {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': @json(csrf_token())},
+            body: JSON.stringify({
+                name, category: cat.selectedIndex > 0 ? cat.options[cat.selectedIndex].text : null,
+                light: form.querySelector('[name=light]').value, water: form.querySelector('[name=water]').value,
+                difficulty: form.querySelector('[name=difficulty]').value,
+            }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message || 'Request failed');
+        document.getElementById('descriptionField').value = data.description;
+        hint.classList.remove('text-danger');
+        hint.textContent = data.source === 'llm' ? '✨ Drafted by AI. Review and edit before saving.' : 'Drafted from a template (AI offline: add AI_API_KEY in .env for richer text).';
+    } catch (err) {
+        hint.textContent = 'Could not generate: ' + err.message; hint.classList.add('text-danger');
+    } finally {
+        btn.disabled = false; btn.innerHTML = '<i class="bi bi-stars me-1"></i>Write with AI';
+    }
+});
+</script>
+@endpush

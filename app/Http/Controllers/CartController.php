@@ -5,33 +5,26 @@ namespace App\Http\Controllers;
 use App\Models\Cart;
 use App\Models\CartItem;
 use App\Models\Product;
-use App\Models\Setting;
 use Illuminate\Http\Request;
 
 class CartController extends Controller
 {
-    private function getOrCreateCart()
+    private function getOrCreateCart(): Cart
     {
         return Cart::firstOrCreate(['user_id' => auth()->id()]);
     }
 
     public function index()
     {
-        $cart        = Cart::where('user_id', auth()->id())->with('items.product')->first();
-        $discountPct = (int) Setting::get('store_discount_percent', 0);
-        $subtotal    = 0;
-        $discount    = 0;
-        $total       = 0;
+        $cart  = Cart::where('user_id', auth()->id())->with('items.product.category')->first();
+        $notes = $cart ? $cart->sanitize() : [];
+        $totals = $cart ? $cart->totals() : ['subtotal' => 0, 'discountPct' => 0, 'discount' => 0, 'total' => 0];
 
-        if ($cart) {
-            foreach ($cart->items as $item) {
-                $subtotal += $item->product->price * $item->quantity;
-            }
-            $discount = round($subtotal * $discountPct / 100);
-            $total    = $subtotal - $discount;
+        if ($notes) {
+            session()->now('error', implode(' ', $notes));
         }
 
-        return view('cart.index', compact('cart', 'subtotal', 'discount', 'total', 'discountPct'));
+        return view('cart.index', array_merge(['cart' => $cart], $totals));
     }
 
     public function add(Request $request)
@@ -41,27 +34,27 @@ class CartController extends Controller
             'quantity'   => 'required|integer|min:1|max:99',
         ]);
 
-        $product = Product::findOrFail($request->product_id);
+        $product = Product::active()->findOrFail($request->product_id);
 
         if (!$product->isInStock()) {
-            return back()->with('error', 'Sorry, this product is out of stock.');
+            return $this->respond($request, false, 'Sorry, this product is out of stock.');
         }
 
         $cart = $this->getOrCreateCart();
-        $item = CartItem::where('cart_id', $cart->id)->where('product_id', $product->id)->first();
+        $item = CartItem::firstOrNew(['cart_id' => $cart->id, 'product_id' => $product->id]);
+        $wanted = ($item->exists ? $item->quantity : 0) + (int) $request->quantity;
+        $item->quantity = min($wanted, $product->stock_quantity);
+        $item->save();
 
-        if ($item) {
-            $newQty = min($item->quantity + $request->quantity, $product->stock_quantity);
-            $item->update(['quantity' => $newQty]);
-        } else {
-            CartItem::create([
-                'cart_id'    => $cart->id,
-                'product_id' => $product->id,
-                'quantity'   => min($request->quantity, $product->stock_quantity),
-            ]);
+        if ($request->boolean('buy_now')) {
+            return redirect()->route('checkout.index');
         }
 
-        return back()->with('success', "'{$product->name}' added to cart!");
+        $msg = $wanted > $product->stock_quantity
+            ? "Only {$product->stock_quantity} of '{$product->name}' available — added the maximum."
+            : "'{$product->name}' added to cart!";
+
+        return $this->respond($request, true, $msg);
     }
 
     public function update(Request $request, CartItem $cartItem)
@@ -79,6 +72,15 @@ class CartController extends Controller
         $this->authorizeCartItem($cartItem);
         $cartItem->delete();
         return redirect()->route('cart.index')->with('success', 'Item removed from cart.');
+    }
+
+    private function respond(Request $request, bool $ok, string $message)
+    {
+        if ($request->expectsJson()) {
+            $count = (int) CartItem::whereHas('cart', fn ($q) => $q->where('user_id', auth()->id()))->sum('quantity');
+            return response()->json(['ok' => $ok, 'message' => $message, 'cart_count' => $count], $ok ? 200 : 422);
+        }
+        return back()->with($ok ? 'success' : 'error', $message);
     }
 
     private function authorizeCartItem(CartItem $item): void

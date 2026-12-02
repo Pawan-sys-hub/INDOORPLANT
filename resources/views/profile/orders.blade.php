@@ -34,7 +34,12 @@
                         <td class="fw-bold">Rs. {{ number_format($order->total_amount) }}</td>
                         <td><span class="badge bg-{{ $order->status_badge }}">{{ ucfirst($order->order_status) }}</span></td>
                         <td><span class="badge bg-{{ $order->payment_badge }}">{{ ucfirst($order->payment_status) }}</span></td>
-                        <td><a href="{{ route('profile.order-detail', $order) }}" class="btn btn-outline-green btn-sm">View</a></td>
+                        <td class="text-nowrap">
+                            <a href="{{ route('profile.order-detail', $order) }}" class="btn btn-outline-green btn-sm rounded-pill">View</a>
+                            @if($order->canRetryPayment() && $order->payment_status !== 'paid')
+                            <a href="{{ route('payment.esewa.initiate', $order) }}" class="btn btn-green btn-sm rounded-pill">Pay</a>
+                            @endif
+                        </td>
                     </tr>
                     @endforeach
                 </tbody>

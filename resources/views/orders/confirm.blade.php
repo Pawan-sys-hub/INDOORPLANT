@@ -10,10 +10,18 @@
                     <p style="font-size:4rem">✅</p>
                     <h2 class="section-title mb-2">Payment Successful!</h2>
                     <p class="text-muted mb-4">Your order has been placed and payment confirmed.</p>
+                @elseif($order->payment_method === 'esewa')
+                    <p style="font-size:4rem">⏳</p>
+                    <h2 class="section-title mb-2">Awaiting Payment</h2>
+                    <p class="text-muted mb-3">Your order is reserved. Complete the eSewa payment or switch to cash on delivery.</p>
+                    <div class="d-flex gap-2 justify-content-center mb-4 flex-wrap">
+                        <a href="{{ route('payment.esewa.initiate', $order) }}" class="btn btn-green rounded-pill">Pay with eSewa</a>
+                        <a href="{{ route('profile.order-detail', $order) }}" class="btn btn-outline-green rounded-pill">Other options</a>
+                    </div>
                 @else
                     <p style="font-size:4rem">🌿</p>
                     <h2 class="section-title mb-2">Order Placed!</h2>
-                    <p class="text-muted mb-4">Thank you! Our team will contact you to arrange delivery.</p>
+                    <p class="text-muted mb-4">Thank you! Our team will contact you to arrange delivery. Pay in cash when your plants arrive.</p>
                 @endif
 
                 <div class="bg-light rounded-4 p-4 mb-4 text-start">
@@ -28,7 +36,7 @@
                         </div>
                         <div class="col-6">
                             <p class="text-muted small mb-0">Method</p>
-                            <p class="fw-semibold mb-0">{{ strtoupper($order->payment_method) }}</p>
+                            <p class="fw-semibold mb-0">{{ $order->payment_method === 'cod' ? 'Cash on Delivery' : 'eSewa' }}</p>
                         </div>
                         <div class="col-6">
                             <p class="text-muted small mb-0">Total</p>
@@ -52,9 +60,14 @@
                 </div>
                 @endforeach
 
-                <div class="d-flex gap-3 justify-content-center mt-4">
-                    <a href="{{ route('profile.orders') }}" class="btn btn-outline-green px-4">View My Orders</a>
-                    <a href="{{ route('products.index') }}" class="btn btn-green px-4">Continue Shopping</a>
+                <div class="alert mt-4 mb-0 text-start small" style="background:var(--green-pale)">
+                    <strong>🌱 Tip while you wait:</strong> new plants need a week or two to adjust. Keep them out of harsh direct sun at first and don't repot straight away.
+                    <a href="#" data-ask="I just ordered plants. How should I care for them when they arrive?" class="text-success fw-semibold">Ask Leafy for a care plan →</a>
+                </div>
+
+                <div class="d-flex gap-3 justify-content-center mt-4 flex-wrap">
+                    <a href="{{ route('profile.order-detail', $order) }}" class="btn btn-outline-green px-4 rounded-pill">Track Order</a>
+                    <a href="{{ route('products.index') }}" class="btn btn-green px-4 rounded-pill">Continue Shopping</a>
                 </div>
             </div>
         </div>

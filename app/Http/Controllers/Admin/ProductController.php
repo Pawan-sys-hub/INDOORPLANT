@@ -7,14 +7,18 @@ use App\Models\Category;
 use App\Models\Product;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
 
 class ProductController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
-        $products = Product::with('category')->latest()->paginate(15);
-        return view('admin.products.index', compact('products'));
+        $products = Product::with('category')
+            ->when($request->filled('q'), fn ($q) => $q->where('name', 'like', '%' . $request->q . '%'))
+            ->when($request->filled('category'), fn ($q) => $q->where('category_id', $request->category))
+            ->when($request->stock === 'low', fn ($q) => $q->where('stock_quantity', '<', 5))
+            ->latest()->paginate(15)->withQueryString();
+        $categories = Category::all();
+        return view('admin.products.index', compact('products', 'categories'));
     }
 
     public function create()
@@ -29,7 +33,7 @@ class ProductController extends Controller
             'name'           => 'required|string|max:150',
             'category_id'    => 'required|exists:categories,id',
             'price'          => 'required|numeric|min:0',
-            'discount_price' => 'nullable|numeric|min:0',
+            'discount_price' => 'nullable|numeric|min:0|lt:price',
             'stock_quantity' => 'required|integer|min:0',
             'description'    => 'nullable|string',
             'is_featured'    => 'boolean',
@@ -40,7 +44,7 @@ class ProductController extends Controller
             'image'          => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
         ]);
 
-        $data['slug']        = Str::slug($data['name']);
+        $data['slug']        = Product::uniqueSlug($data['name']);
         $data['is_featured'] = $request->boolean('is_featured');
 
         if ($request->hasFile('image')) {
@@ -64,7 +68,7 @@ class ProductController extends Controller
             'name'           => 'required|string|max:150',
             'category_id'    => 'required|exists:categories,id',
             'price'          => 'required|numeric|min:0',
-            'discount_price' => 'nullable|numeric|min:0',
+            'discount_price' => 'nullable|numeric|min:0|lt:price',
             'stock_quantity' => 'required|integer|min:0',
             'description'    => 'nullable|string',
             'is_featured'    => 'boolean',
@@ -78,7 +82,7 @@ class ProductController extends Controller
         $data['is_featured'] = $request->boolean('is_featured');
 
         if ($request->hasFile('image')) {
-            if ($product->image_path && !str_starts_with($product->image_path, 'http')) {
+            if ($product->image_path && !str_starts_with($product->image_path, 'http') && !str_starts_with($product->image_path, 'images/')) {
                 Storage::disk('public')->delete($product->image_path);
             }
             $data['image_path'] = $request->file('image')->store('products', 'public');
@@ -91,7 +95,12 @@ class ProductController extends Controller
 
     public function destroy(Product $product)
     {
-        if ($product->image_path && !str_starts_with($product->image_path, 'http')) {
+        // Products that appear in orders are hidden instead of deleted, so order history stays intact
+        if ($product->orderItems()->exists()) {
+            $product->update(['status' => 'inactive']);
+            return redirect()->route('admin.products.index')->with('success', 'Product has past orders, so it was set to inactive instead of deleted.');
+        }
+        if ($product->image_path && !str_starts_with($product->image_path, 'http') && !str_starts_with($product->image_path, 'images/')) {
             Storage::disk('public')->delete($product->image_path);
         }
         $product->delete();

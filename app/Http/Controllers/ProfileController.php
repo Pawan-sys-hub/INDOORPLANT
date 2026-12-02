@@ -3,23 +3,29 @@
 namespace App\Http\Controllers;
 
 use App\Models\Order;
-use App\Models\Order as OrderModel;
 use Illuminate\Http\Request;
 
 class ProfileController extends Controller
 {
     public function index()
     {
-        return view('profile.index', ['user' => auth()->user()]);
+        $user  = auth()->user();
+        $stats = [
+            'orders'   => $user->orders()->count(),
+            'spent'    => $user->orders()->where('payment_status', 'paid')->sum('total_amount'),
+            'wishlist' => $user->wishlist()->count(),
+            'reviews'  => $user->reviews()->count(),
+        ];
+        return view('profile.index', compact('user', 'stats'));
     }
 
     public function update(Request $request)
     {
         $request->validate([
             'name'    => 'required|string|max:100',
-            'phone'   => 'nullable|string|max:20',
+            'phone'   => ['nullable', 'string', 'max:20', 'regex:/^[0-9+\-\s]{7,20}$/'],
             'address' => 'nullable|string|max:500',
-        ]);
+        ], ['phone.regex' => 'Please enter a valid phone number.']);
 
         auth()->user()->update($request->only('name', 'phone', 'address'));
 
@@ -34,10 +40,8 @@ class ProfileController extends Controller
 
     public function orderDetail(Order $order)
     {
-        if ($order->user_id !== auth()->id()) {
-            abort(403);
-        }
-        $order->load('items');
+        abort_if($order->user_id !== auth()->id(), 403);
+        $order->load('items.product');
         return view('profile.order-detail', compact('order'));
     }
 }

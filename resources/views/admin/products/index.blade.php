@@ -8,6 +8,30 @@
     <a href="{{ route('admin.products.create') }}" class="btn btn-success"><i class="bi bi-plus-lg me-1"></i>Add Product</a>
 </div>
 
+<form method="GET" class="card border-0 shadow-sm rounded-4 p-3 mb-3">
+    <div class="row g-2 align-items-center">
+        <div class="col-md-5"><input type="search" name="q" value="{{ request('q') }}" class="form-control" placeholder="Search products…"></div>
+        <div class="col-md-3">
+            <select name="category" class="form-select">
+                <option value="">All categories</option>
+                @foreach($categories as $c)
+                <option value="{{ $c->id }}" @selected(request('category') == $c->id)>{{ $c->name }}</option>
+                @endforeach
+            </select>
+        </div>
+        <div class="col-md-2">
+            <select name="stock" class="form-select">
+                <option value="">Any stock</option>
+                <option value="low" @selected(request('stock') === 'low')>Low stock (&lt;5)</option>
+            </select>
+        </div>
+        <div class="col-md-2 d-flex gap-2">
+            <button class="btn btn-success flex-grow-1">Filter</button>
+            <a href="{{ route('admin.products.index') }}" class="btn btn-outline-secondary">Reset</a>
+        </div>
+    </div>
+</form>
+
 <div class="card border-0 shadow-sm rounded-4">
     <div class="table-responsive">
         <table class="table admin-table align-middle mb-0">

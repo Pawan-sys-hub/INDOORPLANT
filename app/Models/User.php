@@ -43,4 +43,16 @@ class User extends Authenticatable
     {
         return $this->hasMany(Review::class);
     }
+
+    public function wishlist()
+    {
+        return $this->hasMany(Wishlist::class);
+    }
+
+    public function hasPurchased(int $productId): bool
+    {
+        return OrderItem::where('product_id', $productId)
+            ->whereHas('order', fn ($q) => $q->where('user_id', $this->id)->where('order_status', '!=', 'cancelled'))
+            ->exists();
+    }
 }

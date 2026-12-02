@@ -96,6 +96,10 @@ class DatabaseSeeder extends Seeder
 
         foreach ($products as $p) {
             $p['slug'] = \Illuminate\Support\Str::slug($p['name']);
+            // Prefer the bundled local photo (public/images/products/{slug}.jpg) over hot-linked URLs
+            if (is_file(public_path("images/products/{$p['slug']}.jpg"))) {
+                $p['image_path'] = "images/products/{$p['slug']}.jpg";
+            }
             Product::create($p);
         }
 
@@ -105,5 +109,6 @@ class DatabaseSeeder extends Seeder
         Setting::set('store_name', 'GreenNest');
         Setting::set('hero_headline', 'Bring the Outdoors In');
         Setting::set('hero_subtext', 'Premium indoor plants delivered to your door in Kathmandu Valley.');
+        Setting::set('ai_store_info', \App\Services\PlantAssistant::defaultStoreInfo());
     }
 }
